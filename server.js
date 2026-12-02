@@ -63,8 +63,18 @@ purgeSessions();
 setInterval(purgeSessions, 864e5).unref();
 
 const app = express();
-// Behind a reverse proxy / tunnel, set TRUST_PROXY=1 so rate limits see real client IPs.
+// Behind a reverse proxy / tunnel, set TRUST_PROXY to the number of proxies in front of this
+// server (usually 1) so rate limits see real client IPs. See README.md before raising it.
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
+// Without trust proxy, every client behind a proxy shares the proxy's IP (and its rate limits).
+let warnedProxy = false;
+app.use((req, res, next) => {
+  if (!warnedProxy && !app.get('trust proxy') && req.headers['x-forwarded-for']) {
+    warnedProxy = true;
+    console.warn('Requests are arriving through a proxy (X-Forwarded-For) but TRUST_PROXY is not set, so all clients share one IP for login rate limits. Set TRUST_PROXY=1 (see README.md).');
+  }
+  next();
+});
 app.use(express.json());
 app.use(express.static(path.join(import.meta.dirname, 'public')));
 
@@ -80,6 +90,7 @@ function failureLimiter(max, windowMs) {
   setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (v.reset <= now) fails.delete(k); }, windowMs).unref();
   return {
     blocked: (...keys) => keys.some(k => { const e = fails.get(k); return e && e.reset > Date.now() && e.count >= max; }),
+    reset: (...keys) => keys.forEach(k => fails.delete(k)),
     fail: (...keys) => keys.forEach(k => {
       const now = Date.now();
       let e = fails.get(k);
@@ -88,7 +99,12 @@ function failureLimiter(max, windowMs) {
     }),
   };
 }
+// Per IP for wrong family codes, and per username+IP for logins, so nobody can lock another
+// person out by guessing their password from somewhere else.
 const authLimit = failureLimiter(20, 15 * 60 * 1000);
+// Per IP across all usernames, against password spraying. Higher, because a whole family
+// behind one proxy IP shares it.
+const loginIpLimit = failureLimiter(100, 15 * 60 * 1000);
 const tooMany = res => res.status(429).json({ error: 'Too many attempts. Please wait 15 minutes and try again.' });
 
 // ---------- auth helpers ----------
@@ -267,13 +283,18 @@ app.post('/api/register', (req, res) => {
 app.post('/api/login', (req, res) => {
   const username = str(req.body?.username);
   const password = str(req.body?.password);
-  const keys = [`login-ip:${req.ip}`, `login-user:${username.toLowerCase()}`];
-  if (authLimit.blocked(...keys)) return tooMany(res);
+  const ipKey = `login-ip:${req.ip}`;
+  const userKey = `login-user:${username.toLowerCase()}:${req.ip}`;
+  if (loginIpLimit.blocked(ipKey) || authLimit.blocked(userKey)) return tooMany(res);
   const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
   if (!user || !verifyPassword(password, user.password_hash)) {
-    authLimit.fail(...keys);
+    loginIpLimit.fail(ipKey);
+    authLimit.fail(userKey);
     return res.status(401).json({ error: 'Wrong username or password' });
   }
+  // Only the username+IP count is cleared: clearing the IP count would let any member
+  // reset the spraying limit just by logging in themselves.
+  authLimit.reset(userKey);
   startSession(res, user.id);
   res.json(publicUser(user));
 });
