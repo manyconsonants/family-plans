@@ -53,6 +53,7 @@ const ICONS = {
   back: '<path d="M15 5l-7 7 7 7"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   file: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',
+  audio: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   up: '<path d="M12 6l7.5 11h-15z" fill="currentColor" stroke="none"/>',
   down: '<path d="M12 18l7.5-11h-15z" fill="currentColor" stroke="none"/>',
@@ -140,7 +141,8 @@ function markMorph(root) {
 function mediaHtml(atts, { compact = false, who = '' } = {}) {
   if (!atts?.length) return '';
   const visual = atts.filter(a => a.mime.startsWith('image/') || a.mime.startsWith('video/'));
-  const other = atts.filter(a => !visual.includes(a));
+  const audio = atts.filter(a => a.mime.startsWith('audio/'));
+  const other = atts.filter(a => !visual.includes(a) && !audio.includes(a));
   const shown = compact ? visual.slice(0, 3) : visual;
   const alt = who ? `Photo shared by ${who}` : 'Shared photo';
   return `
@@ -151,8 +153,12 @@ function mediaHtml(atts, { compact = false, who = '' } = {}) {
       ).join('')}
       ${compact && visual.length > 3 ? `<span class="more-media">+${visual.length - 3}</span>` : ''}
     </div>` : ''}
+    ${audio.length && !compact ? `<ul class="audio-list">${audio.map(a =>
+      `<li><span class="audio-name">${icon('audio')}${esc(a.name)}</span>
+        <audio controls preload="metadata" src="${esc(a.url)}" aria-label="${esc(a.name)}"></audio></li>`).join('')}</ul>` : ''}
     ${other.length && !compact ? `<ul class="files">${other.map(a =>
       `<li><a href="${esc(a.url)}?download=1">${icon('clip')}${esc(a.name)}</a> <span class="muted">${fmtSize(a.size)}</span></li>`).join('')}</ul>` : ''}
+    ${audio.length && compact ? `<div class="muted small file-count">${icon('audio')}${audio.length} audio clip${audio.length > 1 ? 's' : ''}</div>` : ''}
     ${other.length && compact ? `<div class="muted small file-count">${icon('clip')}${other.length} file${other.length > 1 ? 's' : ''}</div>` : ''}
   `;
 }
