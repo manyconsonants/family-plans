@@ -81,20 +81,43 @@ function parseCookies(header = '') {
   );
 }
 
+// The session cookie gets the Secure flag when the request came in over HTTPS (behind a proxy
+// that needs TRUST_PROXY), and always when HTTPS_ONLY=1 or NODE_ENV=production.
+const HTTPS_ONLY = ['1', 'true'].includes(String(process.env.HTTPS_ONLY).toLowerCase())
+  || process.env.NODE_ENV === 'production';
+const hashToken = token => crypto.createHash('sha256').update(token).digest('hex');
+
+function setSessionCookie(req, res, value, maxAgeSeconds) {
+  const secure = HTTPS_ONLY || req.secure ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `sid=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${secure}`);
+}
+
 function startSession(res, userId) {
   const token = crypto.randomBytes(32).toString('hex');
   const expires = Date.now() + SESSION_DAYS * 864e5;
-  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires);
-  res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}`);
+  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(hashToken(token), userId, expires);
+  setSessionCookie(res.req, res, token, SESSION_DAYS * 86400);
 }
 
-app.use((req, _res, next) => {
+// Sessions slide: once a day at most, a session in use is pushed back out to SESSION_DAYS,
+// so only sessions left unused for SESSION_DAYS expire.
+app.use((req, res, next) => {
   const token = parseCookies(req.headers.cookie).sid;
   if (token) {
+    const now = Date.now();
+    const tokenHash = hashToken(token);
     const row = db.prepare(`
-      SELECT u.id, u.username, u.display_name FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token = ? AND s.expires_at > ?`).get(token, Date.now());
-    if (row) { req.user = row; req.sessionToken = token; }
+      SELECT u.id, u.username, u.display_name, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ? AND s.expires_at > ?`).get(tokenHash, now);
+    if (row) {
+      const { expires_at: expiresAt, ...user } = row;
+      req.user = user;
+      req.sessionTokenHash = tokenHash;
+      if (expiresAt - now < (SESSION_DAYS - 1) * 864e5) {
+        db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').run(now + SESSION_DAYS * 864e5, tokenHash);
+        setSessionCookie(req, res, token, SESSION_DAYS * 86400);
+      }
+    }
   }
   next();
 });
@@ -223,8 +246,8 @@ app.post('/api/login', (req, res) => {
 });
 
 app.post('/api/logout', (req, res) => {
-  if (req.sessionToken) db.prepare('DELETE FROM sessions WHERE token = ?').run(req.sessionToken);
-  res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; Max-Age=0');
+  if (req.sessionTokenHash) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(req.sessionTokenHash);
+  setSessionCookie(req, res, '', 0);
   res.json({ ok: true });
 });
 
