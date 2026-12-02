@@ -32,10 +32,13 @@ A blank `FAMILY_CODE` or an empty `family-code.txt` counts as unset, so a fresh 
 | `PORT`        | `3000`           | Port to listen on                                                  |
 | `MAX_FILE_MB` | `200`            | Max size per uploaded file                                         |
 | `DATA_DIR`    | `data` next to the code | Where the database and uploaded files are kept              |
-| `TRUST_PROXY` | off              | Set to `1` when running behind a proxy/tunnel so login rate limits see real IPs and HTTPS is detected |
+| `TRUST_PROXY` | off              | Number of proxies/tunnels in front of the server, so rate limits see real IPs and HTTPS is detected (see below) |
 | `HTTPS_ONLY`  | off              | Set to `1` to always mark the login cookie `Secure` (also on when `NODE_ENV=production`) |
 
-After 20 failed logins or wrong family codes in 15 minutes (per IP, and per username for logins), further attempts are blocked until the 15 minutes are up.
+Wrong passwords are limited to 20 per username from one IP, and 100 in total from one IP, in 15 minutes; wrong family codes to 20 per IP. Past that, attempts from that IP are refused until the 15 minutes are up. A correct login clears that username's count, and failed attempts from someone else's IP never lock you out.
+
+`TRUST_PROXY` tells the server how many proxies sit between it and the internet, so it can read each visitor's real IP from the `X-Forwarded-For` header (Express counts that many hops back from the connection) and whether they used HTTPS. Use `1` for one tunnel or reverse proxy (for example cloudflared, ngrok, Caddy or nginx on the same machine), `2` if that proxy is itself behind another one such as a CDN, and leave it unset when people connect directly. Never set it higher than the real number of proxies: visitors could then fake their IP and get round the limits. If it is unset while requests come through a proxy, the server prints a warning once, and everyone behind that proxy shares one set of limits.
+
 Uploaded photos, videos and audio show in the page; every other file type is only offered as a download.
 
 Back up the `data/` folder to keep everything (database + uploads).
