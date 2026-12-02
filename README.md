@@ -33,7 +33,7 @@ To choose your own instead: `$env:FAMILY_CODE = "pick-a-secret"; npm start`.
 | `DATA_DIR`    | `data` next to the code | Where the database and uploaded files are kept              |
 | `TRUST_PROXY` | off              | Set to `1` when running behind a proxy/tunnel so login rate limits see real IPs |
 
-Logins and sign-ups are limited to 20 attempts per 15 minutes (per IP and per username).
+After 20 failed logins or wrong family codes in 15 minutes (per IP, and per username for logins), further attempts are blocked until the 15 minutes are up.
 Uploaded photos, videos and audio show in the page; every other file type is only offered as a download.
 
 Back up the `data/` folder to keep everything (database + uploads).

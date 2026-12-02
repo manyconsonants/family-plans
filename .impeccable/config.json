@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/**"
+        ],
+        "createdAt": "2026-12-02T07:06:59.451Z",
+        "reason": "user confirmed: chose 'Deeper current look' (keep warm cream and orange identity) on 2026-12-02"
+      }
+    ]
+  }
+}

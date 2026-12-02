@@ -38,19 +38,24 @@ app.use(express.static(path.join(import.meta.dirname, 'public')));
 /** Request fields as strings: anything else (numbers, arrays from repeated fields, objects) becomes ''. */
 const str = v => (typeof v === 'string' ? v : '');
 
-/** Small in-memory limiter: at most `max` hits per key in `windowMs`. */
-function rateLimiter(max, windowMs) {
-  const hits = new Map();
-  setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (v.reset <= now) hits.delete(k); }, windowMs).unref();
-  return key => {
-    const now = Date.now();
-    let e = hits.get(key);
-    if (!e || e.reset <= now) { e = { count: 0, reset: now + windowMs }; hits.set(key, e); }
-    e.count++;
-    return e.count <= max;
+/**
+ * Small in-memory limiter for failed attempts: once a key has `max` failures within
+ * `windowMs` it is blocked until the window ends. Successful requests don't count.
+ */
+function failureLimiter(max, windowMs) {
+  const fails = new Map();
+  setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (v.reset <= now) fails.delete(k); }, windowMs).unref();
+  return {
+    blocked: (...keys) => keys.some(k => { const e = fails.get(k); return e && e.reset > Date.now() && e.count >= max; }),
+    fail: (...keys) => keys.forEach(k => {
+      const now = Date.now();
+      let e = fails.get(k);
+      if (!e || e.reset <= now) { e = { count: 0, reset: now + windowMs }; fails.set(k, e); }
+      e.count++;
+    }),
   };
 }
-const authLimit = rateLimiter(20, 15 * 60 * 1000);
+const authLimit = failureLimiter(20, 15 * 60 * 1000);
 const tooMany = res => res.status(429).json({ error: 'Too many attempts. Please wait 15 minutes and try again.' });
 
 // ---------- auth helpers ----------
@@ -189,10 +194,11 @@ function reactionsFor(type, ids, userId) {
 // ---------- auth routes ----------
 
 app.post('/api/register', (req, res) => {
-  if (!authLimit(`register:${req.ip}`)) return tooMany(res);
+  const ipKey = `register:${req.ip}`;
+  if (authLimit.blocked(ipKey)) return tooMany(res);
   const b = req.body || {};
   const [username, displayName, password, familyCode] = [b.username, b.displayName, b.password, b.familyCode].map(str);
-  if (familyCode !== FAMILY_CODE) return res.status(403).json({ error: 'That family code is not right' });
+  if (familyCode !== FAMILY_CODE) { authLimit.fail(ipKey); return res.status(403).json({ error: 'That family code is not right' }); }
   if (!/^[a-zA-Z0-9_.-]{2,30}$/.test(username)) return res.status(400).json({ error: 'Username: 2-30 letters, numbers, _ . -' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
   if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return res.status(409).json({ error: 'That username is taken' });
@@ -205,9 +211,13 @@ app.post('/api/register', (req, res) => {
 app.post('/api/login', (req, res) => {
   const username = str(req.body?.username);
   const password = str(req.body?.password);
-  if (!authLimit(`login-ip:${req.ip}`) || !authLimit(`login-user:${username.toLowerCase()}`)) return tooMany(res);
+  const keys = [`login-ip:${req.ip}`, `login-user:${username.toLowerCase()}`];
+  if (authLimit.blocked(...keys)) return tooMany(res);
   const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
-  if (!user || !verifyPassword(password, user.password_hash)) return res.status(401).json({ error: 'Wrong username or password' });
+  if (!user || !verifyPassword(password, user.password_hash)) {
+    authLimit.fail(...keys);
+    return res.status(401).json({ error: 'Wrong username or password' });
+  }
   startSession(res, user.id);
   res.json(publicUser(user));
 });
