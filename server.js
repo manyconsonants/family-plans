@@ -1,0 +1,372 @@
+import express from 'express';
+import multer from 'multer';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { db, DATA_PATH } from './db.js';
+
+const PORT = Number(process.env.PORT || 3000);
+const SESSION_DAYS = 30;
+const MAX_FILE_MB = Number(process.env.MAX_FILE_MB || 200);
+const ALLOWED_EMOJI = ['❤️', '😂', '😮', '👀', '🎉'];
+
+const UPLOAD_DIR = path.join(DATA_PATH, 'uploads');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+// Anyone who knows this code can create an account. If FAMILY_CODE isn't set, a random
+// code is generated once, saved next to the database, and printed at startup.
+const FAMILY_CODE = (() => {
+  if (process.env.FAMILY_CODE) return process.env.FAMILY_CODE;
+  const file = path.join(DATA_PATH, 'family-code.txt');
+  try { return fs.readFileSync(file, 'utf8').trim(); } catch {}
+  const code = crypto.randomBytes(5).toString('hex');
+  fs.writeFileSync(file, code);
+  return code;
+})();
+
+// Drop expired sessions now and once a day.
+const purgeSessions = () => db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+purgeSessions();
+setInterval(purgeSessions, 864e5).unref();
+
+const app = express();
+// Behind a reverse proxy / tunnel, set TRUST_PROXY=1 so rate limits see real client IPs.
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
+app.use(express.json());
+app.use(express.static(path.join(import.meta.dirname, 'public')));
+
+/** Request fields as strings: anything else (numbers, arrays from repeated fields, objects) becomes ''. */
+const str = v => (typeof v === 'string' ? v : '');
+
+/** Small in-memory limiter: at most `max` hits per key in `windowMs`. */
+function rateLimiter(max, windowMs) {
+  const hits = new Map();
+  setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (v.reset <= now) hits.delete(k); }, windowMs).unref();
+  return key => {
+    const now = Date.now();
+    let e = hits.get(key);
+    if (!e || e.reset <= now) { e = { count: 0, reset: now + windowMs }; hits.set(key, e); }
+    e.count++;
+    return e.count <= max;
+  };
+}
+const authLimit = rateLimiter(20, 15 * 60 * 1000);
+const tooMany = res => res.status(429).json({ error: 'Too many attempts. Please wait 15 minutes and try again.' });
+
+// ---------- auth helpers ----------
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(password, stored) {
+  const [salt, hash] = stored.split(':');
+  const candidate = crypto.scryptSync(password, salt, 64);
+  return crypto.timingSafeEqual(candidate, Buffer.from(hash, 'hex'));
+}
+
+function parseCookies(header = '') {
+  return Object.fromEntries(
+    header.split(';').map(p => p.trim().split('=')).filter(p => p[0]).map(([k, ...v]) => {
+      const raw = v.join('=');
+      try { return [k, decodeURIComponent(raw)]; } catch { return [k, raw]; }
+    })
+  );
+}
+
+function startSession(res, userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const expires = Date.now() + SESSION_DAYS * 864e5;
+  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires);
+  res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}`);
+}
+
+app.use((req, _res, next) => {
+  const token = parseCookies(req.headers.cookie).sid;
+  if (token) {
+    const row = db.prepare(`
+      SELECT u.id, u.username, u.display_name FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token = ? AND s.expires_at > ?`).get(token, Date.now());
+    if (row) { req.user = row; req.sessionToken = token; }
+  }
+  next();
+});
+
+function requireAuth(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: 'Please log in' });
+  next();
+}
+
+const publicUser = u => ({ id: u.id, username: u.username, displayName: u.display_name });
+
+// ---------- uploads ----------
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (_req, file, cb) => {
+      // Only keep a plain extension; anything odd (quotes, spaces, colons...) is dropped.
+      const ext = path.extname(file.originalname).toLowerCase();
+      cb(null, crypto.randomBytes(16).toString('hex') + (/^\.[a-z0-9]{1,10}$/.test(ext) ? ext : ''));
+    },
+  }),
+  limits: { fileSize: MAX_FILE_MB * 1024 * 1024, files: 10 },
+});
+
+function saveAttachments(files, { planId = null, commentId = null }) {
+  const stmt = db.prepare('INSERT INTO attachments (plan_id, comment_id, stored_name, original_name, mime, size) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const f of files || []) {
+    // multer decodes filenames as latin1; re-decode so accented / non-latin names survive
+    const name = Buffer.from(f.originalname, 'latin1').toString('utf8');
+    stmt.run(planId, commentId, f.filename, name, f.mimetype, f.size);
+  }
+}
+
+function removeFiles(rows) {
+  for (const r of rows) fs.rm(path.join(UPLOAD_DIR, r.stored_name), { force: true }, () => {});
+}
+
+// The MIME type comes from the uploader's browser, so only media types are ever shown inline.
+// Everything else (HTML, SVG, scripts, documents...) is served as a download.
+const isInlineSafe = mime => /^(image\/(png|jpe?g|gif|webp|avif|heic|heif|bmp)|video\/[\w.+-]+|audio\/[\w.+-]+)$/i.test(mime);
+
+app.get('/uploads/:name', requireAuth, (req, res) => {
+  const att = db.prepare('SELECT * FROM attachments WHERE stored_name = ?').get(req.params.name);
+  if (!att) return res.sendStatus(404);
+  const inline = isInlineSafe(att.mime) && !req.query.download;
+  res.set({
+    'Content-Type': inline ? att.mime : 'application/octet-stream',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self'; media-src 'self'",
+  });
+  if (!inline) res.set('Content-Disposition', contentDisposition(att.original_name));
+  res.sendFile(path.join(UPLOAD_DIR, att.stored_name));
+});
+
+function contentDisposition(name) {
+  const fallback = name.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
+// ---------- data helpers ----------
+
+const attachmentDto = a => ({ id: a.id, url: `/uploads/${a.stored_name}`, name: a.original_name, mime: a.mime, size: a.size });
+
+function attachmentsFor(column, ids) {
+  if (!ids.length) return new Map();
+  const rows = db.prepare(`SELECT * FROM attachments WHERE ${column} IN (${ids.map(() => '?').join(',')}) ORDER BY id`).all(...ids);
+  const map = new Map();
+  for (const r of rows) {
+    if (!map.has(r[column])) map.set(r[column], []);
+    map.get(r[column]).push(attachmentDto(r));
+  }
+  return map;
+}
+
+/** Returns Map<targetId, { score, up, down, emoji: {e: count}, mine: [kinds], voters: {up:[names], down:[names]} }> */
+function reactionsFor(type, ids, userId) {
+  const map = new Map(ids.map(id => [id, { score: 0, up: 0, down: 0, emoji: {}, mine: [], voters: { up: [], down: [] } }]));
+  if (!ids.length) return map;
+  const rows = db.prepare(`
+    SELECT r.target_id, r.kind, r.user_id, u.display_name FROM reactions r JOIN users u ON u.id = r.user_id
+    WHERE r.target_type = ? AND r.target_id IN (${ids.map(() => '?').join(',')})`).all(type, ...ids);
+  for (const r of rows) {
+    const s = map.get(r.target_id);
+    if (r.kind === 'up' || r.kind === 'down') {
+      s[r.kind]++;
+      s.voters[r.kind].push(r.display_name);
+    } else {
+      s.emoji[r.kind] = (s.emoji[r.kind] || 0) + 1;
+    }
+    if (r.user_id === userId) s.mine.push(r.kind);
+  }
+  for (const s of map.values()) s.score = s.up - s.down;
+  return map;
+}
+
+// ---------- auth routes ----------
+
+app.post('/api/register', (req, res) => {
+  if (!authLimit(`register:${req.ip}`)) return tooMany(res);
+  const b = req.body || {};
+  const [username, displayName, password, familyCode] = [b.username, b.displayName, b.password, b.familyCode].map(str);
+  if (familyCode !== FAMILY_CODE) return res.status(403).json({ error: 'That family code is not right' });
+  if (!/^[a-zA-Z0-9_.-]{2,30}$/.test(username)) return res.status(400).json({ error: 'Username: 2-30 letters, numbers, _ . -' });
+  if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return res.status(409).json({ error: 'That username is taken' });
+  const { lastInsertRowid } = db.prepare('INSERT INTO users (username, display_name, password_hash) VALUES (?, ?, ?)')
+    .run(username, displayName.trim() || username, hashPassword(password));
+  startSession(res, Number(lastInsertRowid));
+  res.json(publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(lastInsertRowid)));
+});
+
+app.post('/api/login', (req, res) => {
+  const username = str(req.body?.username);
+  const password = str(req.body?.password);
+  if (!authLimit(`login-ip:${req.ip}`) || !authLimit(`login-user:${username.toLowerCase()}`)) return tooMany(res);
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  if (!user || !verifyPassword(password, user.password_hash)) return res.status(401).json({ error: 'Wrong username or password' });
+  startSession(res, user.id);
+  res.json(publicUser(user));
+});
+
+app.post('/api/logout', (req, res) => {
+  if (req.sessionToken) db.prepare('DELETE FROM sessions WHERE token = ?').run(req.sessionToken);
+  res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; Max-Age=0');
+  res.json({ ok: true });
+});
+
+app.get('/api/me', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Not logged in' });
+  res.json(publicUser(req.user));
+});
+
+// ---------- plans ----------
+
+app.get('/api/plans', requireAuth, (req, res) => {
+  const status = ['open', 'closed'].includes(req.query.status) ? req.query.status : null;
+  const plans = db.prepare(`
+    SELECT p.*, u.display_name AS author,
+      (SELECT COUNT(*) FROM comments c WHERE c.plan_id = p.id) AS comment_count,
+      (SELECT MAX(created_at) FROM comments c WHERE c.plan_id = p.id) AS last_comment_at
+    FROM plans p JOIN users u ON u.id = p.user_id
+    ${status ? 'WHERE p.status = ?' : ''}
+    ORDER BY COALESCE((SELECT MAX(created_at) FROM comments c WHERE c.plan_id = p.id), p.created_at) DESC, p.id DESC
+  `).all(...(status ? [status] : []));
+  const ids = plans.map(p => p.id);
+  const atts = attachmentsFor('plan_id', ids);
+  const reacts = reactionsFor('plan', ids, req.user.id);
+  res.json(plans.map(p => ({
+    id: p.id, title: p.title, description: p.description, status: p.status,
+    author: p.author, authorId: p.user_id, createdAt: p.created_at,
+    commentCount: p.comment_count, lastActivity: p.last_comment_at || p.created_at,
+    attachments: atts.get(p.id) || [], reactions: reacts.get(p.id),
+  })));
+});
+
+app.post('/api/plans', requireAuth, upload.array('files', 10), (req, res) => {
+  const title = str(req.body.title).trim();
+  if (!title) { removeFiles((req.files || []).map(f => ({ stored_name: f.filename }))); return res.status(400).json({ error: 'A plan needs a title' }); }
+  const { lastInsertRowid } = db.prepare('INSERT INTO plans (user_id, title, description) VALUES (?, ?, ?)')
+    .run(req.user.id, title, str(req.body.description).trim());
+  saveAttachments(req.files, { planId: Number(lastInsertRowid) });
+  res.json({ id: Number(lastInsertRowid) });
+});
+
+app.get('/api/plans/:id', requireAuth, (req, res) => {
+  const p = db.prepare('SELECT p.*, u.display_name AS author FROM plans p JOIN users u ON u.id = p.user_id WHERE p.id = ?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Plan not found' });
+  const comments = db.prepare(`
+    SELECT c.*, u.display_name AS author FROM comments c JOIN users u ON u.id = c.user_id
+    WHERE c.plan_id = ? ORDER BY c.created_at, c.id`).all(p.id);
+  const cids = comments.map(c => c.id);
+  const cAtts = attachmentsFor('comment_id', cids);
+  const cReacts = reactionsFor('comment', cids, req.user.id);
+  res.json({
+    id: p.id, title: p.title, description: p.description, status: p.status,
+    author: p.author, authorId: p.user_id, createdAt: p.created_at,
+    attachments: attachmentsFor('plan_id', [p.id]).get(p.id) || [],
+    reactions: reactionsFor('plan', [p.id], req.user.id).get(p.id),
+    comments: comments.map(c => ({
+      id: c.id, body: c.body, author: c.author, authorId: c.user_id, createdAt: c.created_at,
+      attachments: cAtts.get(c.id) || [], reactions: cReacts.get(c.id),
+    })),
+  });
+});
+
+app.patch('/api/plans/:id', requireAuth, (req, res) => {
+  const p = db.prepare('SELECT * FROM plans WHERE id = ?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Plan not found' });
+  if (p.user_id !== req.user.id) return res.status(403).json({ error: 'Only the person who created this plan can change it' });
+  const { status, title, description } = req.body || {};
+  if (status !== undefined && !['open', 'closed'].includes(status)) return res.status(400).json({ error: 'Bad status' });
+  if ((title !== undefined && typeof title !== 'string') || (description !== undefined && typeof description !== 'string')) {
+    return res.status(400).json({ error: 'Title and description must be text' });
+  }
+  db.prepare(`UPDATE plans SET status = ?, title = ?, description = ?, updated_at = datetime('now') WHERE id = ?`)
+    .run(status ?? p.status, title?.trim() || p.title, description?.trim() ?? p.description, p.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/plans/:id', requireAuth, (req, res) => {
+  const p = db.prepare('SELECT * FROM plans WHERE id = ?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Plan not found' });
+  if (p.user_id !== req.user.id) return res.status(403).json({ error: 'Only the person who created this plan can delete it' });
+  const files = db.prepare(`SELECT stored_name FROM attachments WHERE plan_id = ? OR comment_id IN (SELECT id FROM comments WHERE plan_id = ?)`).all(p.id, p.id);
+  db.prepare(`DELETE FROM reactions WHERE (target_type = 'plan' AND target_id = ?) OR (target_type = 'comment' AND target_id IN (SELECT id FROM comments WHERE plan_id = ?))`).run(p.id, p.id);
+  db.prepare('DELETE FROM plans WHERE id = ?').run(p.id);
+  removeFiles(files);
+  res.json({ ok: true });
+});
+
+// ---------- comments ----------
+
+app.post('/api/plans/:id/comments', requireAuth, upload.array('files', 10), (req, res) => {
+  const p = db.prepare('SELECT id FROM plans WHERE id = ?').get(req.params.id);
+  const body = str(req.body.body).trim();
+  const cleanup = () => removeFiles((req.files || []).map(f => ({ stored_name: f.filename })));
+  if (!p) { cleanup(); return res.status(404).json({ error: 'Plan not found' }); }
+  if (!body && !(req.files || []).length) { cleanup(); return res.status(400).json({ error: 'Write something or attach a file' }); }
+  const { lastInsertRowid } = db.prepare('INSERT INTO comments (plan_id, user_id, body) VALUES (?, ?, ?)').run(p.id, req.user.id, body);
+  saveAttachments(req.files, { commentId: Number(lastInsertRowid) });
+  res.json({ id: Number(lastInsertRowid) });
+});
+
+app.delete('/api/comments/:id', requireAuth, (req, res) => {
+  const c = db.prepare('SELECT * FROM comments WHERE id = ?').get(req.params.id);
+  if (!c) return res.status(404).json({ error: 'Comment not found' });
+  if (c.user_id !== req.user.id) return res.status(403).json({ error: 'You can only delete your own comments' });
+  const files = db.prepare('SELECT stored_name FROM attachments WHERE comment_id = ?').all(c.id);
+  db.prepare(`DELETE FROM reactions WHERE target_type = 'comment' AND target_id = ?`).run(c.id);
+  db.prepare('DELETE FROM comments WHERE id = ?').run(c.id);
+  removeFiles(files);
+  res.json({ ok: true });
+});
+
+// ---------- reactions ----------
+
+app.post('/api/react', requireAuth, (req, res) => {
+  const { targetType, kind } = req.body || {};
+  const targetId = Number(req.body?.targetId);
+  if (!['plan', 'comment'].includes(targetType)) return res.status(400).json({ error: 'Bad target' });
+  if (!['up', 'down', ...ALLOWED_EMOJI].includes(kind)) return res.status(400).json({ error: 'Bad reaction' });
+  const table = targetType === 'plan' ? 'plans' : 'comments';
+  if (!db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(targetId)) return res.status(404).json({ error: 'Not found' });
+
+  const key = [targetType, targetId, req.user.id];
+  const existing = db.prepare('SELECT 1 FROM reactions WHERE target_type = ? AND target_id = ? AND user_id = ? AND kind = ?').get(...key, kind);
+  if (existing) {
+    db.prepare('DELETE FROM reactions WHERE target_type = ? AND target_id = ? AND user_id = ? AND kind = ?').run(...key, kind);
+  } else {
+    if (kind === 'up' || kind === 'down') {
+      db.prepare(`DELETE FROM reactions WHERE target_type = ? AND target_id = ? AND user_id = ? AND kind IN ('up', 'down')`).run(...key);
+    }
+    db.prepare('INSERT INTO reactions (target_type, target_id, user_id, kind) VALUES (?, ?, ?, ?)').run(...key, kind);
+  }
+  res.json(reactionsFor(targetType, [targetId], req.user.id).get(targetId));
+});
+
+app.get('/api/config', (_req, res) => res.json({ emoji: ALLOWED_EMOJI, maxFileMb: MAX_FILE_MB }));
+
+// ---------- errors ----------
+
+app.use((err, _req, res, _next) => {
+  if (err instanceof multer.MulterError) {
+    const msg = err.code === 'LIMIT_FILE_SIZE' ? `Files must be under ${MAX_FILE_MB} MB` : err.message;
+    return res.status(400).json({ error: msg });
+  }
+  // Client mistakes from body-parser etc. (bad JSON, body too large) keep their 4xx status.
+  const status = err.status || err.statusCode;
+  if (status >= 400 && status < 500) {
+    return res.status(status).json({ error: status === 413 ? 'That request is too large' : 'Bad request' });
+  }
+  console.error(err);
+  res.status(500).json({ error: 'Something went wrong' });
+});
+
+app.listen(PORT, () => {
+  console.log(`Family Plans running at http://localhost:${PORT}`);
+  if (!process.env.FAMILY_CODE) console.log(`Sign-up family code is "${FAMILY_CODE}" (set FAMILY_CODE to change it)`);
+});
