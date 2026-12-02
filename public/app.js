@@ -36,11 +36,15 @@ function timeAgo(sqlDate) {
 
 const fmtSize = b => b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} KB`;
 const initials = name => name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-// Same lightness for every hue, so white initials stay readable on any person's colour.
-function avatarColor(name) {
+// Each person's own fridge-magnet colour (every pair passes 4.5:1 for the initials).
+const MAGNETS = [
+  ['#c62f26', '#ffffff'], ['#1d5fd0', '#ffffff'], ['#f5b700', '#17202a'], ['#13804a', '#ffffff'],
+  ['#7a3fc4', '#ffffff'], ['#b9500c', '#ffffff'], ['#0b7480', '#ffffff'], ['#6d4c41', '#ffffff'],
+];
+function magnetColor(name) {
   let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return `oklch(0.47 0.12 ${h})`;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 9973;
+  return MAGNETS[h % MAGNETS.length];
 }
 
 // Drawn icons, one stroke weight. (The 🏡 in the name is the brand and stays.)
@@ -92,7 +96,11 @@ function confirmed(btn, prompt) {
   return false;
 }
 
-const avatar = name => `<span class="avatar" style="background:${avatarColor(name)}" aria-hidden="true">${esc(initials(name))}</span>`;
+// A person's magnet. 'clip' is the big one that holds a plan's note on the fridge.
+const avatar = (name, kind = '') => {
+  const [bg, fg] = magnetColor(name);
+  return `<span class="magnet ${kind}" style="background:${bg};color:${fg}" aria-hidden="true">${esc(initials(name))}</span>`;
+};
 const statusBadge = status => status === 'closed'
   ? `<span class="badge done">${icon('check')}Decided</span>`
   : '<span class="badge">Open</span>';
@@ -162,6 +170,15 @@ function mediaHtml(atts, { compact = false, who = '' } = {}) {
     ${other.length && compact ? `<div class="muted small file-count">${icon('clip')}${other.length} file${other.length > 1 ? 's' : ''}</div>` : ''}
   `;
 }
+
+// A plan's photos and videos run edge to edge across the top of its note; files sit below the text.
+const isVisual = a => a.mime.startsWith('image/') || a.mime.startsWith('video/');
+const noteMedia = (atts, opts) => {
+  const visual = (atts || []).filter(isVisual);
+  return visual.length ? `<div class="note-media">${mediaHtml(visual, opts)}</div>` : '';
+};
+const fileList = atts => mediaHtml((atts || []).filter(a => !isVisual(a)));
+const fileCount = atts => mediaHtml((atts || []).filter(a => !isVisual(a)), { compact: true });
 
 const EMOJI_NAMES = { '❤️': 'Love', '😂': 'Funny', '😮': 'Wow', '👀': 'Watching', '🎉': 'Celebrate' };
 
@@ -272,6 +289,7 @@ function viewLogin() {
   const draw = () => {
     app.innerHTML = `
       <div class="auth-card">
+        <span class="magnet pin" style="background:var(--shell)" aria-hidden="true"></span>
         <h1>🏡 Family Plans</h1>
         <p class="muted">Plan holidays, dinners and everything in between — together.</p>
         <div class="tabs">
@@ -308,26 +326,29 @@ async function viewPlans(gen, { morphId = null, restoreScroll = false } = {}) {
   if (morphId) markMorph(app.querySelector('.plan-detail'));
   await swap(() => {
     app.innerHTML = `
-      <div class="page-head">
-        <div>
-          <h1>Hi ${esc(me.displayName.split(' ')[0])} 👋</h1>
-          <p class="muted">Here's what the family is planning.</p>
+      <section class="home-hero">
+        <div class="page-head">
+          <div>
+            <h1>Hi <span class="nowrap">${esc(me.displayName.split(' ')[0])} 👋</span></h1>
+            <p>Here's what the family is planning.</p>
+          </div>
+          <a href="#/new" class="btn primary">${icon('plus')}New plan</a>
         </div>
-        <a href="#/new" class="btn primary">${icon('plus')}New plan</a>
-      </div>
-      <div class="filters">
-        ${['open', 'closed', 'all'].map(s => `<a href="#/?status=${s}" class="chip ${filter === s ? 'active' : ''}">${s === 'open' ? 'Open' : s === 'closed' ? 'Decided' : 'All'}</a>`).join('')}
-      </div>
+        <nav class="filters" aria-label="Filter plans">
+          ${['open', 'closed', 'all'].map(s => `<a href="#/?status=${s}" class="chip ${filter === s ? 'active' : ''}"${filter === s ? ' aria-current="page"' : ''}>${s === 'open' ? 'Open' : s === 'closed' ? 'Decided' : 'All'}</a>`).join('')}
+        </nav>
+      </section>
       <div id="plan-list">${plans.length ? plans.map(p => `
-        <article class="card plan-card ${p.status === 'closed' ? 'is-decided' : ''}" data-href="#/plan/${p.id}" data-id="${p.id}">
+        <article class="card plan-card has-magnet ${p.status === 'closed' ? 'is-decided' : ''}" data-href="#/plan/${p.id}" data-id="${p.id}">
+          ${avatar(p.author, 'clip')}
+          ${noteMedia(p.attachments, { compact: true, who: p.author })}
           <div class="card-head">
-            ${avatar(p.author)}
             <div class="meta"><strong>${esc(p.author)}</strong> <span class="muted">· ${timeAgo(p.createdAt)}</span></div>
             ${statusBadge(p.status)}
           </div>
           <h2><a href="#/plan/${p.id}">${esc(p.title)}</a></h2>
           ${p.description ? `<p class="excerpt">${esc(p.description.length > 220 ? p.description.slice(0, 220) + '…' : p.description)}</p>` : ''}
-          ${mediaHtml(p.attachments, { compact: true, who: p.author })}
+          ${fileCount(p.attachments)}
           <div class="card-foot">
             ${reactionBar('plan', p.id, p.reactions)}
             <a href="#/plan/${p.id}" class="comments-link">${icon('comment')}${p.commentCount} comment${p.commentCount === 1 ? '' : 's'}</a>
@@ -402,15 +423,16 @@ async function viewPlan(id, gen = renderGen, { morph = false, keepScroll = false
   await swap(() => {
     app.innerHTML = `
       <a href="#/" class="back">${icon('back')}All plans</a>
-      <article class="card plan-detail">
+      <article class="card plan-detail has-magnet">
+        ${avatar(p.author, 'clip')}
+        ${noteMedia(p.attachments, { who: p.author })}
         <div class="card-head">
-          ${avatar(p.author)}
           <div class="meta"><strong>${esc(p.author)}</strong> <span class="muted">· ${timeAgo(p.createdAt)}</span></div>
           ${statusBadge(p.status)}
         </div>
         <h1>${esc(p.title)}</h1>
         ${p.description ? `<div class="body">${richText(p.description)}</div>` : ''}
-        ${mediaHtml(p.attachments, { who: p.author })}
+        ${fileList(p.attachments)}
         <div class="card-foot">
           ${reactionBar('plan', p.id, p.reactions)}
           ${isOwner ? `<div class="owner-actions">
@@ -518,7 +540,7 @@ async function render() {
     return viewLogin();
   }
   topbar.hidden = false;
-  document.getElementById('whoami').innerHTML = `${avatar(me.displayName)} ${esc(me.displayName)}`;
+  document.getElementById('whoami').innerHTML = `${avatar(me.displayName)} <span class="who-name">${esc(me.displayName)}</span>`;
   const hash = location.hash.split('?')[0];
   const planMatch = hash.match(/^#\/plan\/(\d+)$/);
   const route = hash === '#/new' ? 'new' : planMatch ? `plan:${planMatch[1]}` : 'list';

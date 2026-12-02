@@ -1,42 +1,49 @@
-/* Young Serif (self-hosted): the warm, chunky voice for the name, plan titles and headings. */
+/* Fredoka (variable, self-hosted): chunky rounded lettering, like alphabet fridge magnets. */
 @font-face {
-  font-family: "Young Serif"; font-style: normal; font-weight: 400; font-display: swap;
-  src: url("/fonts/young-serif-400-latin.woff2") format("woff2");
+  font-family: "Fredoka"; font-style: normal; font-weight: 300 700; font-display: swap;
+  src: url("/fonts/fredoka-latin.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Young Serif"; font-style: normal; font-weight: 400; font-display: swap;
-  src: url("/fonts/young-serif-400-latin-ext.woff2") format("woff2");
+  font-family: "Fredoka"; font-style: normal; font-weight: 300 700; font-display: swap;
+  src: url("/fonts/fredoka-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* Warm cream and terracotta, deepened so every text pair passes WCAG AA. */
+/* The fridge door, sunny: warm white enamel, a marigold shell, a tomato-red action, flat magnet colours. */
 :root {
-  --bg: #faf7f2;
-  --card: #ffffff;
-  --text: #2b2620;
-  --muted: #6b6259;
-  --border: #e6ddd0;
-  --accent: #b84c26;        /* button fills, active states */
-  --accent-ink: #a8441f;    /* links and accent text */
-  --on-accent: #ffffff;
-  --accent-soft: #fbe3d6;
-  --green: #1a7049;
-  --green-soft: #dcf1e5;
-  --red: #b83232;
-  --radius: 16px;
-  --display: "Young Serif", Georgia, "Times New Roman", serif;
+  --bg: #fbf8f6;            /* warm white enamel */
+  --card: #ffffff;          /* the note */
+  --text: #2a1d14;
+  --muted: #625650;
+  --border: #eee5df;
+  --shell: #ffbf2e;         /* marigold: top bar and home header */
+  --on-shell: #2a1d14;
+  --on-shell-soft: #5a3d10;
+  --link: #b42e1a;
+  --primary: #c8361f;       /* tomato red: the primary action */
+  --on-primary: #ffffff;
+  --open-bg: #ffedd5; --open-ink: #9a3412;
+  --green: #0f7040; --green-soft: #dff3e7;
+  --red: #c0302a;
+  --select: #ffe1a8;
+  --radius: 14px;
+  --pad: 20px;
+  --display: "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --shadow: 0 1px 2px rgba(30, 25, 20, .06), 0 6px 20px rgba(30, 25, 20, .06);
-  --shadow-lift: 0 2px 4px rgba(30, 25, 20, .08), 0 14px 32px rgba(30, 25, 20, .12);
+  --shadow: 0 1px 2px rgba(40, 25, 15, .06), 0 8px 20px rgba(40, 25, 15, .08);
+  --shadow-lift: 0 2px 4px rgba(40, 25, 15, .08), 0 16px 32px rgba(40, 25, 15, .14);
+  --magnet-shadow: 0 1px 3px rgba(40, 25, 15, .18);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1a1816; --card: #24211e; --text: #f1ece6; --muted: #a39a90; --border: #3a342e;
-    --accent: #f07a4e; --accent-ink: #ff9a72; --on-accent: #1a1816; --accent-soft: #3d2a20;
-    --green: #4cc48c; --green-soft: #1f3a2d; --red: #f07070;
-    --shadow: 0 1px 2px rgba(0,0,0,.35); --shadow-lift: 0 10px 30px rgba(0,0,0,.45);
+    --bg: #1a1512; --card: #241d1a; --text: #f5efe9; --muted: #c2b4ab; --border: #3a302a;
+    --shell: #7a4a00; --on-shell: #ffffff; --on-shell-soft: #ffe7b8; --link: #ff9a7a;
+    --primary: #ff7a5c; --on-primary: #1a1410;
+    --open-bg: #3a2414; --open-ink: #fdba74; --green: #5fd394; --green-soft: #1c3a2a; --red: #ff8a80;
+    --select: #5a3a1a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4); --shadow-lift: 0 12px 30px rgba(0, 0, 0, .5);
     color-scheme: dark;
   }
 }
@@ -46,42 +53,57 @@
 [hidden] { display: none !important; }
 html { scrollbar-color: var(--border) transparent; }
 body {
-  margin: 0; background: var(--bg); color: var(--text);
+  margin: 0; background: var(--bg); color: var(--text); overflow-x: clip;
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  caret-color: var(--accent);
+  caret-color: var(--link);
 }
-::selection { background: var(--accent-soft); color: var(--text); }
-:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px; border-radius: 8px; }
-a { color: var(--accent-ink); text-decoration: none; }
+::selection { background: var(--select); color: var(--text); }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; border-radius: 8px; }
+a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
-h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.15; margin: 0 0 .4em; text-wrap: balance; letter-spacing: -0.01em; }
-h1 { font-size: 2rem; }
-h2 { font-size: 1.4rem; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.08; margin: 0 0 .35em; text-wrap: balance; letter-spacing: -0.005em; }
+h1 { font-size: 2.2rem; }
+h2 { font-size: 1.5rem; }
 h2 a { color: inherit; }
 h2 a:hover { text-decoration: none; }
 .muted { color: var(--muted); }
+.nowrap { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .small { font-size: .85rem; }
 .error { color: var(--red); min-height: 1.2em; margin: .3em 0; font-size: .9rem; }
 
 /* icons: drawn SVG, one stroke weight */
-.ico { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.2em; }
+.ico { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.2em; }
 
-/* layout */
+/* --- Shell: the marigold top bar and home header ------------------------ */
 .topbar {
   position: sticky; top: 0; z-index: 10;
   display: flex; justify-content: space-between; align-items: center;
-  padding: 10px 20px; background: color-mix(in srgb, var(--card) 90%, transparent);
-  backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+  padding: 10px 20px; background: var(--shell); color: var(--on-shell);
   view-transition-name: topbar;
 }
-.brand { font-family: var(--display); font-weight: 400; color: var(--text); font-size: 1.25rem; letter-spacing: -0.01em; }
+.brand { font-family: var(--display); font-weight: 600; color: var(--on-shell); font-size: 1.45rem; }
 .brand:hover { text-decoration: none; }
 .topbar-right { display: flex; align-items: center; gap: 12px; }
 #whoami { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.topbar .btn.ghost { color: var(--on-shell); border-color: color-mix(in srgb, var(--on-shell) 55%, transparent); }
+.topbar .btn.ghost:hover { background: color-mix(in srgb, var(--on-shell) 14%, transparent); }
+.topbar :focus-visible, .home-hero :focus-visible { outline-color: var(--on-shell); }
 main { max-width: 720px; margin: 0 auto; padding: 24px 16px 80px; }
 
-/* buttons */
+.home-hero {
+  background: var(--shell); color: var(--on-shell);
+  margin: -24px calc(50% - 50vw) 34px; padding: 14px calc(50vw - 50%) 22px;
+}
+.home-hero .page-head { margin-bottom: 18px; }
+.home-hero h1 { color: var(--on-shell); font-size: 3.2rem; line-height: 1; margin-bottom: .1em; }
+.home-hero p { color: var(--on-shell-soft); font-size: 1.05rem; margin: 0; }
+.home-hero .filters { margin-bottom: 0; }
+.home-hero .chip { color: var(--on-shell); border-color: color-mix(in srgb, var(--on-shell) 45%, transparent); }
+.home-hero .chip:hover { border-color: var(--on-shell); }
+.home-hero .chip.active { background: var(--on-shell); color: var(--shell); border-color: var(--on-shell); }
+
+/* --- Buttons --------------------------------------------------------------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   border: 1px solid transparent; border-radius: 999px; padding: 10px 20px;
@@ -91,8 +113,9 @@ main { max-width: 720px; margin: 0 auto; padding: 24px 16px 80px; }
 }
 .btn:active { transform: scale(.96); }
 .btn:disabled { opacity: .6; cursor: default; }
-.btn.primary { background: var(--accent); color: var(--on-accent); box-shadow: 0 1px 2px rgba(0, 0, 0, .16), 0 3px 8px rgba(0, 0, 0, .10); }
-.btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+/* The primary action is the tomato-red magnet. */
+.btn.primary { background: var(--primary); color: var(--on-primary); font-family: var(--display); font-weight: 600; font-size: 1.05rem; box-shadow: var(--magnet-shadow); }
+.btn.primary:hover { background: color-mix(in srgb, var(--primary) 88%, var(--text)); }
 .btn.ghost { background: transparent; border-color: var(--border); }
 .btn.ghost:hover { background: var(--border); }
 .btn.small { padding: 6px 13px; font-size: .9rem; }
@@ -102,12 +125,12 @@ main { max-width: 720px; margin: 0 auto; padding: 24px 16px 80px; }
 .link-btn.armed { color: var(--red); font-weight: 700; }
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50;
-  max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 10px;
+  max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 12px;
   background: var(--text); color: var(--bg); font-weight: 500; box-shadow: var(--shadow-lift);
 }
 .link-btn { background: none; border: none; color: var(--muted); cursor: pointer; font: inherit; font-size: .85rem; text-decoration: underline; text-underline-offset: 2px; }
 
-/* forms */
+/* --- Forms ----------------------------------------------------------------- */
 label { display: block; font-weight: 600; font-size: .95rem; margin-bottom: 14px; }
 input:not([type=file]), textarea {
   display: block; width: 100%; margin-top: 6px; padding: 11px 13px;
@@ -115,7 +138,7 @@ input:not([type=file]), textarea {
   border: 1px solid var(--border); border-radius: 10px; resize: vertical;
 }
 input::placeholder, textarea::placeholder { color: var(--muted); }
-input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+input:focus-visible, textarea:focus-visible { outline: 2px solid var(--link); outline-offset: -1px; }
 .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
 .file-label { font-weight: 600; margin: 0; }
 
@@ -138,13 +161,15 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); 
 /* .preview clips overflow, so keep the focus ring inside the 3px gap around the remove button. */
 .preview button:focus-visible { outline-offset: 0; box-shadow: inset 0 0 0 2px #fff; }
 
-/* auth */
+/* --- Login ----------------------------------------------------------------- */
 .auth-card {
   max-width: 400px; margin: 8vh auto 0; background: var(--card); padding: 32px;
   border-radius: var(--radius); box-shadow: var(--shadow-lift); border: 1px solid var(--border);
+  position: relative;
 }
-.auth-card h1 { text-align: center; font-size: 2.2rem; }
+.auth-card h1 { text-align: center; font-size: 2.4rem; }
 .auth-card > p { text-align: center; margin-top: 0; }
+.auth-card .magnet.pin { position: absolute; top: -16px; left: 50%; margin-left: -18px; width: 36px; height: 36px; }
 .tabs { display: flex; background: var(--bg); border-radius: 999px; padding: 4px; margin: 20px 0; }
 .tabs button {
   flex: 1; border: none; background: none; padding: 9px; border-radius: 999px;
@@ -152,46 +177,59 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); 
 }
 .tabs button.active { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
 
-/* plans list */
-.page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-.page-head h1 { font-size: 2.1rem; margin-bottom: .15em; }
+/* --- Plans list ------------------------------------------------------------ */
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
 .page-head p { margin: 0; }
 .filters { display: flex; gap: 8px; margin-bottom: 18px; }
 .chip {
-  padding: 6px 15px; border-radius: 999px; border: 1px solid var(--border);
-  color: var(--muted); font-weight: 600; font-size: .92rem;
+  padding: 7px 16px; border-radius: 999px; border: 1px solid var(--border);
+  color: var(--muted); font-weight: 600; font-size: .95rem;
 }
 .chip:hover { text-decoration: none; border-color: var(--muted); }
 .chip.active { background: var(--text); color: var(--bg); border-color: var(--text); }
 
 .card {
   background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 18px 20px; box-shadow: var(--shadow); margin-bottom: 16px;
+  padding: 18px var(--pad); box-shadow: var(--shadow); margin-bottom: 18px;
 }
-.plan-card { cursor: pointer; transition: border-color .2s, box-shadow .25s var(--ease-out); }
-.plan-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: var(--shadow-lift); }
-.plan-card h2 { font-size: 1.45rem; }
-.plan-card.is-decided { border-color: color-mix(in srgb, var(--green) 35%, var(--border)); }
-.card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+/* A plan is a note held on the fridge by its author's magnet. */
+.plan-card, .plan-detail { position: relative; margin-top: 18px; margin-bottom: 30px; }
+.plan-card { cursor: pointer; transition: box-shadow .25s var(--ease-out); }
+.plan-card:hover { box-shadow: var(--shadow-lift); }
+.plan-card h2 { font-size: 1.75rem; margin-bottom: .25em; }
+.plan-card.is-decided { border-color: color-mix(in srgb, var(--green) 40%, var(--border)); }
+.note-media { margin: -18px calc(-1 * var(--pad)) 14px; border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; }
+.note-media .media-grid { margin: 0; border-radius: 0; gap: 3px; }
+.note-media .media-item { border-radius: 0; }
+.plan-card .note-media .media-item { aspect-ratio: 16 / 9; }
+.plan-card .note-media .media-grid.n1 .media-item { aspect-ratio: 16 / 8; }
+.card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .card-head .meta { flex: 1; font-size: .95rem; }
-.excerpt { margin: 0 0 10px; color: var(--text); white-space: pre-line; }
+.has-magnet:not(:has(.note-media)) .card-head { padding-left: 56px; min-height: 30px; }
+.meta strong { font-family: var(--display); font-weight: 600; font-size: 1.1em; }
+.excerpt { margin: 0 0 10px; color: var(--muted); white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .card-foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-.comments-link { display: inline-flex; align-items: center; gap: 5px; font-size: .92rem; font-weight: 600; color: var(--muted); }
+.comments-link { display: inline-flex; align-items: center; gap: 5px; font-size: .95rem; font-weight: 600; color: var(--muted); }
+.file-count { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 8px; }
 
-.badge { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); }
+.badge { display: inline-flex; align-items: center; gap: 4px; font-size: .82rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--open-bg); color: var(--open-ink); }
 .badge.done { background: var(--green-soft); color: var(--green); }
 .badge .ico { width: 1em; height: 1em; stroke-width: 3; }
 
-.avatar {
-  flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 34px; height: 34px; border-radius: 50%; color: #fff; font-weight: 700; font-size: .8rem;
+/* The magnet: a flat disc in the person's own colour. Avatars everywhere use it. */
+.magnet {
+  flex: none; position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 50%; font-family: var(--display); font-weight: 600; font-size: .85rem;
+  box-shadow: var(--magnet-shadow);
 }
-#whoami .avatar { width: 28px; height: 28px; font-size: .7rem; }
+/* The author's magnet clamps the note's top-left edge; a card-coloured ring separates it from the photo. */
+.magnet.clip { position: absolute; top: -16px; left: 16px; width: 48px; height: 48px; font-size: 1.05rem; z-index: 2; box-shadow: 0 0 0 3px var(--card), var(--magnet-shadow); }
+#whoami .magnet { width: 30px; height: 30px; font-size: .75rem; box-shadow: 0 0 0 2px var(--on-shell), var(--magnet-shadow); }
 
 .empty { text-align: center; padding: 48px 16px; color: var(--muted); }
 .back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 14px; font-weight: 600; }
 
-/* media */
+/* --- Media ----------------------------------------------------------------- */
 .media-grid { display: grid; gap: 6px; margin: 10px 0; border-radius: 12px; overflow: hidden; position: relative; }
 .media-grid.n1 { grid-template-columns: 1fr; }
 .media-grid.n2 { grid-template-columns: 1fr 1fr; }
@@ -201,7 +239,9 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); 
 .media-item img, .media-item video { display: block; width: 100%; height: 100%; max-height: 420px; object-fit: cover; }
 .media-grid:not(.compact) .media-item img, .media-grid:not(.compact) .media-item video { object-fit: contain; aspect-ratio: auto; }
 .media-grid.compact .media-item { aspect-ratio: 16 / 10; }
-.media-grid.n1.compact .media-item { aspect-ratio: 16 / 8; }
+.plan-detail .note-media .media-grid { grid-template-columns: 1fr; }
+.plan-detail .note-media .media-grid:has(.media-item:nth-child(2)) { grid-template-columns: 1fr 1fr; }
+.plan-detail .note-media .media-item img, .plan-detail .note-media .media-item video { object-fit: cover; max-height: 460px; aspect-ratio: 4 / 3; height: auto; }
 .more-media {
   position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.7); color: #fff;
   padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: .85rem;
@@ -215,37 +255,37 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); 
 .audio-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; overflow-wrap: anywhere; }
 .audio-list audio { width: 100%; height: 40px; }
 
-/* reactions */
+/* --- Reactions ------------------------------------------------------------- */
 .reactions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .vote { display: inline-flex; align-items: center; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; }
 .vote-btn {
-  border: none; background: none; cursor: pointer; padding: 6px 11px; font-size: .85rem; color: var(--muted);
+  border: none; background: none; cursor: pointer; padding: 7px 12px; font-size: .9rem; color: var(--muted);
   border-radius: 999px; transition: transform .12s var(--ease-out), background .15s, color .15s;
 }
 .vote-btn:hover { background: var(--border); }
 .vote-btn:active { transform: scale(.82); }
 .vote-btn.up.active { color: var(--green); }
 .vote-btn.down.active { color: var(--red); }
-.score { display: inline-block; min-width: 1.6em; text-align: center; font-weight: 700; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.score { display: inline-block; min-width: 1.6em; text-align: center; font-family: var(--display); font-weight: 600; font-size: 1.25rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .score.pos { color: var(--green); }
 .score.neg { color: var(--red); }
 .emoji-row { display: flex; gap: 4px; }
 .emoji {
-  border: 1px solid var(--border); background: var(--bg); border-radius: 999px; padding: 3px 8px;
+  border: 1px solid var(--border); background: var(--bg); border-radius: 999px; padding: 4px 9px;
   cursor: pointer; font-size: .95rem; line-height: 1.3; transition: transform .12s var(--ease-out), background .15s;
 }
 .emoji:active { transform: scale(.88); }
 .emoji span { font-size: .85rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .emoji.empty { opacity: .5; filter: grayscale(.6); }
 .emoji.empty:hover { opacity: 1; filter: none; }
-.emoji.active { border-color: var(--accent); background: var(--accent-soft); opacity: 1; filter: none; }
-.emoji.active span { color: var(--accent-ink); }
+.emoji.active { border-color: var(--link); background: var(--open-bg); opacity: 1; filter: none; }
+.emoji.active span { color: var(--open-ink); }
 
-/* plan detail */
-.plan-detail h1 { margin-top: 4px; font-size: 2.3rem; }
+/* --- Plan page ------------------------------------------------------------- */
+.plan-detail h1 { margin-top: 4px; font-size: 2.8rem; line-height: 1.02; }
 .body { margin: 6px 0; overflow-wrap: anywhere; max-width: 68ch; }
 .owner-actions { display: flex; gap: 8px; }
-.section-title { margin: 32px 4px 8px; font-size: 1.3rem; }
+.section-title { margin: 36px 4px 8px; font-size: 1.9rem; }
 
 .comment { display: flex; gap: 12px; padding: 14px 8px; border-bottom: 1px solid var(--border); border-radius: 12px; }
 .comment:last-child { border-bottom: none; }
@@ -255,9 +295,9 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); 
 .comment-form { display: flex; gap: 12px; margin-top: 16px; }
 .comment-form textarea { margin-top: 0; margin-bottom: 8px; }
 
-/* --- Motion -------------------------------------------------------------- */
+/* --- Motion ---------------------------------------------------------------- */
 
-/* Focal moment: a plan card grows into its page and shrinks back (View Transitions). */
+/* Focal moment: a plan note grows into its page and shrinks back (View Transitions). */
 ::view-transition-group(*) { animation-duration: .44s; animation-timing-function: var(--ease-out); }
 ::view-transition-old(root) { animation: vt-fade-out .18s ease-in both; }
 ::view-transition-new(root) { animation: vt-fade-in .3s .08s var(--ease-out) both; }
@@ -276,14 +316,14 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); 
 @keyframes emoji-pop { 40% { transform: scale(1.22); } to { transform: scale(1); } }
 .emoji.pop { animation: emoji-pop .32s var(--ease-out); }
 
-/* Decided: the badge stamps on, once, when the plan's creator marks it. */
-@keyframes stamp { from { transform: scale(1.9) rotate(-10deg); opacity: 0; } 55% { transform: scale(.94) rotate(2deg); opacity: 1; } to { transform: none; } }
+/* Decided: the badge snaps on like a magnet, once, when the plan's creator marks it. */
+@keyframes stamp { from { transform: translateY(-14px) scale(1.25); opacity: 0; } 60% { transform: translateY(1px) scale(.96); opacity: 1; } to { transform: none; } }
 @keyframes decided-border { from { border-color: var(--border); } }
-.badge.stamp { animation: stamp .55s var(--ease-out); }
+.badge.stamp { animation: stamp .5s var(--ease-out); }
 .plan-detail.just-decided { animation: decided-border .8s .2s ease-out both; border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
 
-/* A new comment arrives: a warm wash that fades. */
-@keyframes arrive { from { background: var(--accent-soft); } to { background: transparent; } }
+/* A new comment arrives: a soft blue wash that fades. */
+@keyframes arrive { from { background: var(--open-bg); } to { background: transparent; } }
 .comment.arrived { animation: arrive 1.6s .2s ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -295,9 +335,10 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); 
 }
 
 @media (max-width: 520px) {
-  .card { padding: 15px; }
-  .page-head h1 { font-size: 1.6rem; }
-  .plan-detail h1 { font-size: 1.85rem; }
-  #whoami { font-size: 0; gap: 0; }
-  .comment-form > .avatar { display: none; }
+  .card { --pad: 16px; padding: 16px var(--pad); }
+  .home-hero h1 { font-size: 2.3rem; }
+  .plan-card h2 { font-size: 1.55rem; }
+  .plan-detail h1 { font-size: 2.2rem; }
+  #whoami .who-name { display: none; }
+  .comment-form > .magnet { display: none; }
 }
