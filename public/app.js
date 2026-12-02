@@ -206,12 +206,20 @@ document.addEventListener('click', async e => {
 function filePicker(container) {
   const state = { files: [] };
   container.innerHTML = `
-    <label class="btn ghost small file-label">${icon('camera')}Add photos, videos or files
-      <input type="file" multiple hidden>
-    </label>
-    <div class="previews"></div>`;
+    <button type="button" class="btn ghost small file-label">${icon('camera')}Add photos, videos or files</button>
+    <input type="file" multiple hidden>
+    <div class="previews"></div>
+    <p class="sr-only" role="status" aria-live="polite"></p>`;
+  // A real button opens the (never-focused) hidden input, so keyboard and switch users can attach files.
   const input = container.querySelector('input');
+  const addBtn = container.querySelector('.file-label');
   const previews = container.querySelector('.previews');
+  const status = container.querySelector('[role="status"]');
+  addBtn.addEventListener('click', () => input.click());
+  const announce = (prefix = '') => {
+    const n = state.files.length;
+    status.textContent = `${prefix}${n === 0 ? 'No files' : n === 1 ? '1 file' : `${n} files`} attached.`;
+  };
   const draw = () => {
     previews.innerHTML = state.files.map((f, i) => {
       if (f._url === undefined) {
@@ -232,13 +240,22 @@ function filePicker(container) {
     }
     input.value = '';
     draw();
+    announce();
   });
   previews.addEventListener('click', e => {
     const b = e.target.closest('button[data-i]');
-    if (b) { forget(state.files.splice(Number(b.dataset.i), 1)); draw(); }
+    if (!b) return;
+    const i = Number(b.dataset.i);
+    const [removed] = state.files.splice(i, 1);
+    forget([removed]);
+    draw();
+    announce(`Removed ${removed.name}. `);
+    // Keep keyboard focus nearby instead of losing it when the previews re-render.
+    const left = previews.querySelectorAll('button[data-i]');
+    (left[Math.min(i, left.length - 1)] || addBtn).focus();
   });
   const forget = files => files.forEach(f => { if (f._url) { URL.revokeObjectURL(f._url); previewUrls.delete(f._url); } });
-  state.reset = () => { forget(state.files); state.files = []; draw(); };
+  state.reset = () => { forget(state.files); state.files = []; draw(); status.textContent = ''; };
   return state;
 }
 
