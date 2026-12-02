@@ -23,11 +23,12 @@ npm start
 
 Open http://localhost:3000. New members choose **Join the family** and enter the family code.
 On first start the server makes up a random family code, prints it, and saves it in `data/family-code.txt`.
-To choose your own instead: `$env:FAMILY_CODE = "pick-a-secret"; npm start`.
+To choose your own instead: `$env:FAMILY_CODE = "pick-a-secret"; npm start` (at least 6 characters; the server refuses to start with a shorter one).
+A blank `FAMILY_CODE` or an empty `family-code.txt` counts as unset, so a fresh random code is made.
 
 | Setting       | Default          | What it does                                                       |
 |---------------|------------------|--------------------------------------------------------------------|
-| `FAMILY_CODE` | random, printed  | Code needed to create an account                                   |
+| `FAMILY_CODE` | random, printed  | Code needed to create an account (min. 6 characters)               |
 | `PORT`        | `3000`           | Port to listen on                                                  |
 | `MAX_FILE_MB` | `200`            | Max size per uploaded file                                         |
 | `DATA_DIR`    | `data` next to the code | Where the database and uploaded files are kept              |
