@@ -13,16 +13,49 @@ const ALLOWED_EMOJI = ['❤️', '😂', '😮', '👀', '🎉'];
 const UPLOAD_DIR = path.join(DATA_PATH, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-// Anyone who knows this code can create an account. If FAMILY_CODE isn't set, a random
-// code is generated once, saved next to the database, and printed at startup.
+// Anyone who knows this code can create an account. If FAMILY_CODE isn't set (or is blank),
+// a random code is generated once, saved next to the database, and printed at startup.
+// The code can never be empty: a blank env var or saved file counts as missing.
+const MIN_FAMILY_CODE_LENGTH = 6;
+const FAMILY_CODE_FROM_ENV = Boolean(process.env.FAMILY_CODE?.trim());
 const FAMILY_CODE = (() => {
-  if (process.env.FAMILY_CODE) return process.env.FAMILY_CODE;
+  const tooShort = (code, where) => {
+    console.error(`${where} must be at least ${MIN_FAMILY_CODE_LENGTH} characters (it is ${code.length}). Choose a longer family code.`);
+    process.exit(1);
+  };
+  if (FAMILY_CODE_FROM_ENV) {
+    const code = process.env.FAMILY_CODE.trim();
+    if (code.length < MIN_FAMILY_CODE_LENGTH) tooShort(code, 'FAMILY_CODE');
+    return code;
+  }
   const file = path.join(DATA_PATH, 'family-code.txt');
-  try { return fs.readFileSync(file, 'utf8').trim(); } catch {}
+  let saved = '';
+  try { saved = fs.readFileSync(file, 'utf8').trim(); } catch {}
+  if (saved) {
+    if (saved.length < MIN_FAMILY_CODE_LENGTH) tooShort(saved, `The family code in ${file}`);
+    return saved;
+  }
+  // Missing or blank file: make a new code and write it atomically, so a crash mid-write
+  // can never leave an empty file behind.
   const code = crypto.randomBytes(5).toString('hex');
-  fs.writeFileSync(file, code);
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, code);
+  fs.renameSync(tmp, file);
   return code;
 })();
+const FAMILY_CODE_BUF = Buffer.from(FAMILY_CODE, 'utf8');
+
+/** Constant-time family-code check. A missing or empty code never matches. */
+const familyCodeMatches = candidate => {
+  if (!candidate) return false;
+  const buf = Buffer.from(candidate, 'utf8');
+  // timingSafeEqual needs equal lengths; compare against itself on mismatch to keep timing flat.
+  if (buf.length !== FAMILY_CODE_BUF.length) {
+    crypto.timingSafeEqual(FAMILY_CODE_BUF, FAMILY_CODE_BUF);
+    return false;
+  }
+  return crypto.timingSafeEqual(buf, FAMILY_CODE_BUF);
+};
 
 // Drop expired sessions now and once a day.
 const purgeSessions = () => db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
@@ -198,7 +231,7 @@ app.post('/api/register', (req, res) => {
   if (authLimit.blocked(ipKey)) return tooMany(res);
   const b = req.body || {};
   const [username, displayName, password, familyCode] = [b.username, b.displayName, b.password, b.familyCode].map(str);
-  if (familyCode !== FAMILY_CODE) { authLimit.fail(ipKey); return res.status(403).json({ error: 'That family code is not right' }); }
+  if (!familyCodeMatches(familyCode)) { authLimit.fail(ipKey); return res.status(403).json({ error: 'That family code is not right' }); }
   if (!/^[a-zA-Z0-9_.-]{2,30}$/.test(username)) return res.status(400).json({ error: 'Username: 2-30 letters, numbers, _ . -' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
   if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return res.status(409).json({ error: 'That username is taken' });
@@ -378,5 +411,5 @@ app.use((err, _req, res, _next) => {
 
 app.listen(PORT, () => {
   console.log(`Family Plans running at http://localhost:${PORT}`);
-  if (!process.env.FAMILY_CODE) console.log(`Sign-up family code is "${FAMILY_CODE}" (set FAMILY_CODE to change it)`);
+  if (!FAMILY_CODE_FROM_ENV) console.log(`Sign-up family code is "${FAMILY_CODE}" (set FAMILY_CODE to change it)`);
 });
