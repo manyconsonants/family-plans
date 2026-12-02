@@ -32,12 +32,28 @@ A blank `FAMILY_CODE` or an empty `family-code.txt` counts as unset, so a fresh 
 | `PORT`        | `3000`           | Port to listen on                                                  |
 | `MAX_FILE_MB` | `200`            | Max size per uploaded file                                         |
 | `DATA_DIR`    | `data` next to the code | Where the database and uploaded files are kept              |
-| `TRUST_PROXY` | off              | Set to `1` when running behind a proxy/tunnel so login rate limits see real IPs |
+| `TRUST_PROXY` | off              | Set to `1` when running behind a proxy/tunnel so login rate limits see real IPs and HTTPS is detected |
+| `HTTPS_ONLY`  | off              | Set to `1` to always mark the login cookie `Secure` (also on when `NODE_ENV=production`) |
 
 After 20 failed logins or wrong family codes in 15 minutes (per IP, and per username for logins), further attempts are blocked until the 15 minutes are up.
 Uploaded photos, videos and audio show in the page; every other file type is only offered as a download.
 
 Back up the `data/` folder to keep everything (database + uploads).
+
+Logins last 30 days from the last visit (using the site keeps you logged in).
+
+## Running it online
+
+The app itself only speaks plain HTTP, so on the internet it must sit behind something that
+serves **HTTPS** (the hosting service's proxy, Caddy, nginx, a Cloudflare tunnel…). Without
+HTTPS, passwords, the family code and login cookies travel in the clear.
+
+- Serve the site only over `https://` and have the proxy redirect `http://` to it.
+- Set `TRUST_PROXY=1` so the app sees the real client IP and knows the request was HTTPS.
+- Set `HTTPS_ONLY=1` (or `NODE_ENV=production`) so the login cookie is always marked `Secure`
+  and the browser never sends it over plain HTTP. Leave it off for local `http://localhost` use,
+  or logging in there will not stick.
+- Set your own `FAMILY_CODE`, and point `DATA_DIR` at storage that survives restarts and is backed up.
 
 ## Code layout
 

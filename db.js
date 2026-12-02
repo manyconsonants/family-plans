@@ -8,6 +8,12 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 export const db = new DatabaseSync(path.join(DATA_DIR, 'family.db'));
 
+// Older databases stored raw session tokens. Drop that table so it is recreated below with
+// hashed tokens; everyone simply logs in again once.
+if (db.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'token'").get()) {
+  db.exec('DROP TABLE sessions');
+}
+
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
@@ -21,7 +27,7 @@ db.exec(`
   );
 
   CREATE TABLE IF NOT EXISTS sessions (
-    token TEXT PRIMARY KEY,
+    token_hash TEXT PRIMARY KEY, -- SHA-256 of the cookie value; the raw token is never stored
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     expires_at INTEGER NOT NULL
   );
