@@ -259,14 +259,14 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--link); ou
 .reactions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .vote { display: inline-flex; align-items: center; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; }
 .vote-btn {
-  border: none; background: none; cursor: pointer; padding: 7px 12px; font-size: .9rem; color: var(--muted);
+  border: none; background: none; cursor: pointer; padding: 4px 9px; font-size: .75rem; color: var(--muted);
   border-radius: 999px; transition: transform .12s var(--ease-out), background .15s, color .15s;
 }
 .vote-btn:hover { background: var(--border); }
 .vote-btn:active { transform: scale(.82); }
 .vote-btn.up.active { color: var(--green); }
 .vote-btn.down.active { color: var(--red); }
-.score { display: inline-block; min-width: 1.6em; text-align: center; font-family: var(--display); font-weight: 600; font-size: 1.25rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.score { display: inline-block; min-width: 1.5em; text-align: center; font-weight: 700; font-size: 1rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .score.pos { color: var(--green); }
 .score.neg { color: var(--red); }
 .emoji-row { display: flex; gap: 4px; }
@@ -282,10 +282,10 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--link); ou
 .emoji.active span { color: var(--open-ink); }
 
 /* --- Plan page ------------------------------------------------------------- */
-.plan-detail h1 { margin-top: 4px; font-size: 2.8rem; line-height: 1.02; }
+.plan-detail h1 { margin-top: 4px; font-size: 1.75rem; margin-bottom: .25em; } /* same size as on the card */
 .body { margin: 6px 0; overflow-wrap: anywhere; max-width: 68ch; }
 .owner-actions { display: flex; gap: 8px; }
-.section-title { margin: 36px 4px 8px; font-size: 1.9rem; }
+.section-title { margin: 36px 4px 8px; font-size: 1.35rem; }
 
 .comment { display: flex; gap: 12px; padding: 14px 8px; border-bottom: 1px solid var(--border); border-radius: 12px; }
 .comment:last-child { border-bottom: none; }
@@ -301,8 +301,12 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--link); ou
 ::view-transition-group(*) { animation-duration: .44s; animation-timing-function: var(--ease-out); }
 ::view-transition-old(root) { animation: vt-fade-out .18s ease-in both; }
 ::view-transition-new(root) { animation: vt-fade-in .3s .08s var(--ease-out) both; }
-::view-transition-old(plan-card), ::view-transition-new(plan-card) { height: 100%; }
+/* Keep the note's rounded corners while it grows, and the magnet above the photo. */
+::view-transition-group(plan-card) { border-radius: var(--radius); overflow: hidden; }
+::view-transition-group(plan-media) { border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; }
 ::view-transition-old(plan-media), ::view-transition-new(plan-media) { height: 100%; object-fit: cover; }
+::view-transition-group(plan-title) { z-index: 2; }
+::view-transition-group(plan-magnet) { z-index: 3; }
 ::view-transition-old(plan-card) { animation: vt-fade-out .2s ease-in both; }
 ::view-transition-new(plan-card) { animation: vt-fade-in .3s .06s var(--ease-out) both; }
 @keyframes vt-fade-out { to { opacity: 0; } }
@@ -338,7 +342,7 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--link); ou
   .card { --pad: 16px; padding: 16px var(--pad); }
   .home-hero h1 { font-size: 2.3rem; }
   .plan-card h2 { font-size: 1.55rem; }
-  .plan-detail h1 { font-size: 2.2rem; }
+  .plan-detail h1 { font-size: 1.55rem; }
   #whoami .who-name { display: none; }
   .comment-form > .magnet { display: none; }
 }

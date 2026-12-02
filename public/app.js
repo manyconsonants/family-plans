@@ -140,8 +140,12 @@ function markMorph(root) {
   root.style.viewTransitionName = 'plan-card';
   const title = root.querySelector('h1, h2');
   if (title) title.style.viewTransitionName = 'plan-title';
-  const media = root.querySelector('.media-item');
+  // The whole photo strip moves as one piece (keeps its rounded top corners), and the
+  // author's magnet moves as its own piece so it stays on top of the photo.
+  const media = root.querySelector('.note-media') || root.querySelector('.media-item');
   if (media) media.style.viewTransitionName = 'plan-media';
+  const magnet = root.querySelector('.magnet.clip');
+  if (magnet) magnet.style.viewTransitionName = 'plan-magnet';
 }
 
 // ---------- shared components ----------
